@@ -5,14 +5,14 @@ LVGL 9 firmware for a bedside/desk Dexcom glucose display fed by Home Assistant.
 | Board | PlatformIO env | Notes |
 |---|---|---|
 | Elecrow CrowPanel Advance 7.0" (ESP32-S3-WROOM-1-N16R8, 800x480 RGB, GT911) | `crowpanel-advance-7`, `dummy` | home LAN only |
-| Waveshare ESP32-P4-WIFI6-Touch-LCD-5 (ESP32-P4 rev3, 720x1280 MIPI-DSI HX8394, GT911, ESP32-C6 WiFi) | `waveshare-p4-5`, `waveshare-p4-5-carelink`, `waveshare-p4-5-dummy` | runs landscape 1280x720; on-device WiFi setup; optional WireGuard tunnel home — [details](#waveshare-esp32-p4-wifi6-touch-lcd-5) |
+| Waveshare ESP32-P4-WIFI6-Touch-LCD-5 (ESP32-P4 rev3, 720x1280 MIPI-DSI HX8394, GT911, ESP32-C6 WiFi) | `waveshare-p4-5`, `waveshare-p4-5-carelink`, `waveshare-p4-5-dexcom2`, `waveshare-p4-5-dummy` | runs landscape 1280x720; on-device WiFi setup; optional WireGuard tunnel home — [details](#waveshare-esp32-p4-wifi6-touch-lcd-5) |
 | LilyGo T-Display-S3 (ESP32-S3R8, 1.9" 170x320 ST7789, 8-bit parallel, no touch) | `tdisplay-s3`, `tdisplay-s3-dummy` | runs landscape 320x170 with its own compact layout; side buttons instead of touch; home LAN only — [details](#lilygo-t-display-s3) |
 | M5StickC Plus (ESP32-PICO-D4, 1.14" 135x240 ST7789, AXP192, no PSRAM) | `m5stickc-plus`, `m5stickc-plus-dummy` | landscape 240x135, big number + arrow only (no graph); optional WireGuard tunnel home — [details](#m5stickc-plus) |
 | M5Stack StickS3 (ESP32-S3-PICO-1-N8R8, 1.14" 135x240 ST7789P3, M5PM1) | `m5sticks3`, `m5sticks3-dummy` | same big-number screen as the StickC Plus; WiFi set up from a phone through a captive portal; optional WireGuard — [details](#m5stack-sticks3) |
 
 - **Big screen**: current mg/dL in 200px digits, trend arrow, age of reading. Tap anywhere -> graph.
 - **Graph screen**: 1h / 3h / 6h / 12h / 24h history, target band 70-200 shaded, threshold lines, `Back` button.
-- Colors: red < 70, green 70-200, orange > 200, grey + warning banner if no reading for 15 min.
+- Colors: red < 70, green 70-200, orange > 200, no reading for 15 min: the number turns grey and is struck through, plus a warning banner on the graph screen.
 - Currently fed by **Home Assistant** (`include/ha_source.h`): polls `sensor.dexcom_glucose_value` / `_trend` every 60 s, backfills 24 h from `/api/history/period` on boot. Copy `include/secrets.h.example` to `include/secrets.h` (gitignored) and fill in WiFi + HA URL + long-lived token. On the CrowPanel, HA must be reachable over **plain HTTP on the same subnet** — HTTPS fails (TLS needs ~40 KB contiguous internal RAM we don't have) and cross-VLAN was blocked. The Waveshare build can reach HA from anywhere through WireGuard (below).
 - Brightness follows an HA helper `input_number.glucose_panel_brightness` (0–100), polled every 15 s — so night-dimming is just an HA automation.
 - `pio run -e dummy` (or `-e waveshare-p4-5-dummy`) builds a no-WiFi variant with a simulated generator instead.
@@ -142,6 +142,10 @@ Same UI scaled 1.5x (`S()` in `ui.h`, 360px main digits), plus features for runn
 ### Second panel (`waveshare-p4-5-carelink`)
 
 The same firmware built with `-DP4_SECOND=1`, for a second P4 that shows the Medtronic CareLink entities (like the M5 sticks) and has its **own WireGuard peer**: two devices can't share one key. Both are set in the `#if defined(P4_SECOND)` blocks of `secrets.h`. With CareLink the 24 h history is rebuilt at boot from two histories: the reading times come from `..._last_glucose_update` (it changes on every reading) and each value from `..._last_glucose_level_mg_dl` at that moment, since the value's own history skips repeated numbers.
+
+### Third panel (`waveshare-p4-5-dexcom2`)
+
+Built with `-DP4_THIRD=1`: the same Dexcom entities as `waveshare-p4-5`, but its own WireGuard peer, set in the `#if defined(P4_THIRD)` block of `secrets.h`. Every panel that tunnels home needs a peer of its own.
 
 ### WireGuard tunnel home
 

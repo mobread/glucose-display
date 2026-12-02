@@ -581,13 +581,44 @@ static void set_color_if_changed(lv_obj_t *l, lv_color_t c) {
   if (!lv_color_eq(cur, c)) lv_obj_set_style_text_color(l, c, 0);
 }
 
+// line struck through a value label when its reading is stale ("no data"). Child of the label,
+// so it follows the label wherever it is laid out; created on first use.
+static void set_struck(lv_obj_t *l, bool on) {
+  lv_obj_t *bar = lv_obj_get_child(l, 0);
+  if (!bar) {
+    if (!on) return;
+    lv_obj_add_flag(l, LV_OBJ_FLAG_OVERFLOW_VISIBLE);   // the line overhangs the digits a little
+    bar = lv_obj_create(l);
+    lv_obj_remove_style_all(bar);
+    lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_FLOATING);   // keep it out of the label's content size
+    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(bar, C_STALE, 0);
+    const lv_font_t *f = lv_obj_get_style_text_font(l, 0);
+    int h = lv_font_get_line_height(f) / 14;
+    if (h < 2) h = 2;
+    lv_obj_set_style_radius(bar, h / 2, 0);
+    lv_obj_set_height(bar, h);
+  }
+  if (!on) { lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN); return; }
+  // a %-width child of a content-sized label resolves to 0, so size it from the label (text may change)
+  lv_obj_update_layout(l);
+  int w = lv_obj_get_width(l);
+  if (lv_obj_get_width(bar) != w + w / 8) {
+    lv_obj_set_width(bar, w + w / 8);
+    lv_obj_align(bar, LV_ALIGN_CENTER, 0, 0);
+  }
+  lv_obj_remove_flag(bar, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void refresh_values() {
   const Reading *r = glucose::latest();
   if (!r) {
     set_text_if_changed(big_value, "---");
     set_color_if_changed(big_value, C_STALE);
     set_text_if_changed(big_age, "waiting for data");
-    if (!UI_NO_GRAPH) set_text_if_changed(g_value, "---");
+    set_struck(big_value, false);
+    if (!UI_NO_GRAPH) { set_text_if_changed(g_value, "---"); set_struck(g_value, false); }
     return;
   }
   uint32_t age = glucose::now() - r->ts;
@@ -599,11 +630,13 @@ static void refresh_values() {
 
   set_text_if_changed(big_value, val_s);
   set_color_if_changed(big_value, c);
+  set_struck(big_value, stale);
   set_text_if_changed(big_age, age_s);
   set_color_if_changed(big_age, stale ? C_LOW : C_MUTED);
   if (UI_NO_GRAPH) return;
   set_text_if_changed(g_value, val_s);
   set_color_if_changed(g_value, c);
+  set_struck(g_value, stale);
   set_text_if_changed(g_age, age_s);
   if (stale) lv_obj_remove_flag(g_stale, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(g_stale, LV_OBJ_FLAG_HIDDEN);
 }
