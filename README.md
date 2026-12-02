@@ -141,7 +141,7 @@ Same UI scaled 1.5x (`S()` in `ui.h`, 360px main digits), plus features for runn
 
 ### Second panel (`waveshare-p4-5-carelink`)
 
-The same firmware built with `-DP4_SECOND=1`, for a second P4 that shows the Medtronic CareLink entities (like the M5 sticks) and has its **own WireGuard peer**: two devices can't share one key. Both are set in the `#if defined(P4_SECOND)` blocks of `secrets.h`. With CareLink the graph starts from the current reading (no history backfill) and fills in over time.
+The same firmware built with `-DP4_SECOND=1`, for a second P4 that shows the Medtronic CareLink entities (like the M5 sticks) and has its **own WireGuard peer**: two devices can't share one key. Both are set in the `#if defined(P4_SECOND)` blocks of `secrets.h`. With CareLink the 24 h history is rebuilt at boot from two histories: the reading times come from `..._last_glucose_update` (it changes on every reading) and each value from `..._last_glucose_level_mg_dl` at that moment, since the value's own history skips repeated numbers.
 
 ### WireGuard tunnel home
 
@@ -257,7 +257,7 @@ The hotspot also reopens by itself if WiFi has been down for 45 s (`PORTAL_AFTER
 - `HA_ENTITY_TREND` = `..._last_glucose_trend`. CareLink's `UP` / `UP_DOUBLE` / `UP_TRIPLE` (1/2/3 arrows, ≥1/2/3 mg/dL/min) map to the diagonal / single / double arrows; `NONE` / `FLAT` = steady.
 - `HA_ENTITY_TIMESTAMP` = `..._last_glucose_update`. Its **last_changed** is used as the reading time, because the value's own last_changed doesn't move when two readings in a row are equal. Its *state* is not used: CareLink converts the pump's local time with HA's timezone, so it's off by the difference between the two (an hour here).
 
-With a timestamp entity the stick skips the history backfill and starts from the current reading.
+With a timestamp entity the history backfill pairs that entity's change times with the value at each moment, because the value's own history skips repeated numbers.
 
 **Flashing**: native USB-C (`/dev/cu.usbmodem*`). If the stick doesn't show up, hold the power button until the green LED blinks (download mode). Afterwards it stays in download mode, even after an esptool/RTS reset, until you **single-click** the power button.
 

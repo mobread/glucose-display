@@ -172,21 +172,77 @@ static bool fetch_current(Reading &out, Trend &trend) {
   return out.ts != 0;
 }
 
-static bool fetch_history(Batch &b) {
+static void history_start(char *out, size_t n) {
+  time_t start = time(nullptr) - HISTORY_HOURS * 3600;
+  struct tm tmv; gmtime_r(&start, &tmv);
+  strftime(out, n, "%Y-%m-%dT%H:%M:%S+00:00", &tmv);
+}
+
 #ifdef HA_ENTITY_TIMESTAMP
-  // The value's history only has an entry when the number changed, so its times don't line up with
-  // the readings; start from just the current reading (the trend comes from HA_ENTITY_TREND).
-  Reading cur; Trend tr;
+// CareLink-style sources: the value's history only has an entry when the number *changed*, so on
+// its own it has gaps wherever two readings in a row were equal. The timestamp entity changes on
+// every reading, so its history gives the reading times; each reading's value is whatever the value
+// entity held at that moment (both are updated by the same poll, so allow a little slack).
+static bool fetch_history_timestamped(Batch &b) {
+  char ts[32];
+  history_start(ts, sizeof ts);
+  String path = String("/api/history/period/") + ts + "?filter_entity_id=" + HA_ENTITY_VALUE + "," +
+                HA_ENTITY_TIMESTAMP + "&minimal_response&no_attributes";
+  String body;
+  int code = http_get(path, body);
+  if (code != 200) { Serial.printf("[ha] history HTTP %d\n", code); return false; }
+  JsonDocument doc;
+  if (deserializeJson(doc, body)) { Serial.println("[ha] history parse failed"); return false; }
+  body = String();   // free it before building the lists
+
+  // value changes, oldest first; v = -1 while the sensor was unavailable
+  // sized for the history window (the M5StickC Plus only asks for 2 h and has little RAM)
+  static const int HMAX = HISTORY_HOURS * 12 + 24 < MAX_BATCH ? HISTORY_HOURS * 12 + 24 : MAX_BATCH;
+  static struct { uint32_t t; int16_t v; } vals[HMAX * 2];
+  static uint32_t times[HMAX];
+  int nv = 0, nt = 0;
+  for (JsonArray entity : doc.as<JsonArray>()) {
+    const char *id = entity[0]["entity_id"];   // minimal_response: only the first entry has it
+    bool is_value = id && !strcmp(id, HA_ENTITY_VALUE);
+    const char *prev_reading = "";
+    for (JsonObject st : entity) {
+      const char *s = st["state"];
+      uint32_t t = parse_iso8601(st["last_changed"]);
+      if (!t) continue;
+      if (is_value) {
+        if (nv < (int)(sizeof vals / sizeof vals[0])) vals[nv++] = {t, (int16_t)(valid_state(s) ? atoi(s) : -1)};
+      } else if (valid_state(s) && strcmp(s, prev_reading)) {   // a new reading (not an unavailable blip)
+        prev_reading = s;
+        if (nt < HMAX) times[nt++] = t;
+      }
+    }
+  }
+
   b.n = 0;
   b.replace = true;
-  if (fetch_current(cur, tr)) b.r[b.n++] = cur;
-  return b.n || sensor_unavailable;   // false = HA itself unreachable
+  int vi = 0;
+  for (int i = 0; i < nt; i++) {
+    uint32_t t = times[i];
+    while (vi + 1 < nv && vals[vi + 1].t <= t + 30) vi++;   // value as of this reading
+    if (!nv || vals[vi].t > t + 30 || vals[vi].v <= 0) continue;
+    b.r[b.n++] = {t, vals[vi].v};
+  }
+  Serial.printf("[ha] history: %d readings (%d value changes, %d reading times)\n", b.n, nv, nt);
+  if (b.n == 0) {   // nothing usable yet: start from the current reading
+    Reading cur; Trend tr;
+    if (fetch_current(cur, tr)) b.r[b.n++] = cur;
+    return b.n || sensor_unavailable;
+  }
+  return true;
+}
 #endif
-  time_t now = time(nullptr);
-  time_t start = now - HISTORY_HOURS * 3600;
-  struct tm tmv; gmtime_r(&start, &tmv);
+
+static bool fetch_history(Batch &b) {
+#ifdef HA_ENTITY_TIMESTAMP
+  return fetch_history_timestamped(b);
+#endif
   char ts[32];
-  strftime(ts, sizeof ts, "%Y-%m-%dT%H:%M:%S+00:00", &tmv);
+  history_start(ts, sizeof ts);
   String path = String("/api/history/period/") + ts +
                 "?filter_entity_id=" + HA_ENTITY_VALUE + "&minimal_response&no_attributes";
   String body;
