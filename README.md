@@ -142,6 +142,21 @@ pio device monitor -p /dev/cu.usbmodem* -b 115200
 
 Long flash reads/writes through a USB hub can fail with "serial noise or corruption"; 460800 baud is reliable, or read in 1 MB chunks. Restore the factory image with `esptool --port <port> --baud 460800 write-flash 0 <backup>.bin` (factory partitions span the first 16 MB).
 
+### 3D-printed case
+
+`case/` has a back shell for this panel: `case.stl` to slice, `case.step` to edit in CAD, and `case.py` ([CadQuery](https://cadquery.readthedocs.io)) that generates both. The measurements come from Waveshare's STEP model of the board.
+
+- An open tub: the glass drops in flush with the rim, and the board's own M2.5 standoffs screw down onto bosses in the floor (counterbored from the back), so nothing presses on the glass.
+- Cutouts for both USB-C ports and the microSD slot, flexure tabs over the three side buttons (with a bump to find them by feel), and small holes at the mics.
+- Optional vents over the ESP32-P4 and an opening over the 2x20 header (`VENTS`, `HEADER_CUTOUT`, `MIC_HOLES` at the top of `case.py`).
+- Print it floor-down, opening up; no supports needed.
+
+```sh
+pip install cadquery
+cd case && python case.py              # writes case.step + case.stl
+python case.py board.stp               # also checks for collisions with Waveshare's board model
+```
+
 ## LilyGo T-Display-S3
 
 A pocket-size version: 1.9" ST7789 (170x320, run as 320x170 landscape) on the ESP32-S3's 8-bit parallel LCD bus, driven by LovyanGFX (`include/board_tdisplay_s3.h`). The 800x480 layout doesn't scale down to 170 px tall, so `ui.h` has a compact layout for panels under 240 px tall (`UI_COMPACT`):
@@ -303,6 +318,7 @@ esptool --port COM5 --baud 460800 write-flash 0 <your-backup>.bin
 - `src/font_glucose_200.c` / `_360.c` / `_72.c` / `_112.c` / `_90.c` — Montserrat-Medium digits (`lv_font_conv`): CrowPanel main, Waveshare main, Waveshare graph header, T-Display-S3 main; `_90.c` M5StickC Plus / StickS3 main
 - `src/font_status_icons.c` — wifi / lock / home glyphs from LVGL's FontAwesome5 file (`lv_font_conv --size 22 -r 0xF1EB,0xF023,0xF015`)
 - `esphome/glucose-amoled.yaml` — T-Display-S3 AMOLED controller (ESPHome, LVGL); `glucose_helpers.h` maps trend states to arrows and glucose values to colours
+- `case/` — 3D-printable back shell for the Waveshare panel (CadQuery script + STL/STEP)
 - `partitions_p4.csv` — Waveshare partition table (8 MB app)
 - `boards/`, `partitions.csv`, `sdkconfig.defaults*` — from Elecrow's official V1.3-1.5 PlatformIO example
 
