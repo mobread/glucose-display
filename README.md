@@ -17,6 +17,22 @@ LVGL 9 firmware for a bedside/desk Dexcom glucose display fed by Home Assistant.
 - Brightness follows an HA helper `input_number.glucose_panel_brightness` (0–100), polled every 15 s — so night-dimming is just an HA automation.
 - `pio run -e dummy` (or `-e waveshare-p4-5-dummy`) builds a no-WiFi variant with a simulated generator instead.
 
+### Screens
+
+Rendered with the [screen simulator](#screen-simulator-no-hardware) (`sim/render.sh`), same code as the firmware:
+
+| Waveshare P4 (1280x720): big number | Waveshare P4: graph, 3h |
+|---|---|
+| <img src="docs/screens/p4-big.png" width="420"> | <img src="docs/screens/p4-graph.png" width="420"> |
+
+| T-Display-S3 (320x170): urgent low | T-Display-S3: graph, 24h | CrowPanel (800x480): stale reading |
+|---|---|---|
+| <img src="docs/screens/tdisplay-s3-low.png" width="320"> | <img src="docs/screens/tdisplay-s3-graph-24h.png" width="320"> | <img src="docs/screens/crowpanel-stale.png" width="320"> |
+
+| M5 sticks (240x135): high, rising, battery | M5 sticks: WiFi setup hotspot |
+|---|---|
+| <img src="docs/screens/m5stick-high.png" width="360"> | <img src="docs/screens/m5stick-wifi-setup.png" width="360"> |
+
 ## Home Assistant setup
 
 The panel is a pure display — HA owns the data. You need three things in HA: the Dexcom integration, a brightness helper, and an access token.
@@ -271,6 +287,18 @@ Setup:
 
 If it can't join WiFi it opens a `Glucose-AMOLED setup` hotspot (password `fallback_ap_password`) to pick another network.
 
+## Screen simulator (no hardware)
+
+`sim/` renders the real `include/ui.h` screens to PNGs on a Mac, for every board size, with made-up readings: in range, high/low with every arrow, urgent low, stale, no data, HA offline, the graph screen (1h-24h), battery states and the WiFi setup messages. Useful for checking a layout change before flashing.
+
+```sh
+sim/render.sh                 # all boards -> sim/out/<board>/<scenario>.png, plus sim/out/index.html
+sim/render.sh m5stick         # only boards whose name contains "m5stick"
+open sim/out/index.html
+```
+
+It compiles LVGL once (about a minute) from the copy PlatformIO already downloaded, using `sim/lv_conf.h` (every font any board uses) and a tiny `Arduino.h` stand-in. Scenarios are at the bottom of `sim/sim.cpp`. The ESPHome AMOLED and the Waveshare WiFi setup screen (`ui_wifi.h`) aren't covered.
+
 ## Display stability (CrowPanel, hard-won)
 
 The ESP32-S3 scans the RGB panel straight out of PSRAM; WiFi traffic competes for that bus and shows up as flicker/artifacts. What works:
@@ -318,6 +346,8 @@ esptool --port COM5 --baud 460800 write-flash 0 <your-backup>.bin
 - `src/font_glucose_200.c` / `_360.c` / `_72.c` / `_112.c` / `_90.c` — Montserrat-Medium digits (`lv_font_conv`): CrowPanel main, Waveshare main, Waveshare graph header, T-Display-S3 main; `_90.c` M5StickC Plus / StickS3 main
 - `src/font_status_icons.c` — wifi / lock / home glyphs from LVGL's FontAwesome5 file (`lv_font_conv --size 22 -r 0xF1EB,0xF023,0xF015`)
 - `esphome/glucose-amoled.yaml` — T-Display-S3 AMOLED controller (ESPHome, LVGL); `glucose_helpers.h` maps trend states to arrows and glucose values to colours
+- `docs/screens/` — simulator renders used in this README
+- `sim/` — desktop simulator: renders `ui.h` for each board size to PNGs (`sim/render.sh`)
 - `case/` — 3D-printable back shell for the Waveshare panel (CadQuery script + STL/STEP)
 - `partitions_p4.csv` — Waveshare partition table (8 MB app)
 - `boards/`, `partitions.csv`, `sdkconfig.defaults*` — from Elecrow's official V1.3-1.5 PlatformIO example

@@ -3,3 +3,6 @@ include/secrets.h
 esphome/secrets.yaml
 esphome/.esphome/
 __pycache__/
+sim/build/
+sim/out/
+.DS_Store
