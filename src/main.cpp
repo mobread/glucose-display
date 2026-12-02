@@ -9,6 +9,7 @@ static volatile int pending_brightness = -1;
 #if defined(BOARD_WAVESHARE_P4_5)
 #define WIFI_SETUP_UI 1
 #include "ui_wifi.h"
+#include "ui_settings.h"
 #endif
 #if WIFI_PORTAL
 #include "wifi_portal.h"
@@ -24,6 +25,7 @@ void setup() {
   ui::init();
 #if WIFI_SETUP_UI
   ui_wifi::init();
+  ui_settings::init();   // also restores this panel's own brightness, if one was set
 #endif
   ha::on_brightness = [](int pct) { pending_brightness = pct; };  // applied on the main loop (Wire isn't cross-core safe)
   ha::begin();
@@ -87,7 +89,11 @@ void loop() {
 #if USE_HA
   static uint32_t last_status = 0;
   if (pending_brightness >= 0) {
+#if WIFI_SETUP_UI
+    ui_settings::on_ha_brightness(pending_brightness);   // the panel's own setting may win
+#else
     board::set_brightness(pending_brightness);
+#endif
     pending_brightness = -1;
   }
   if (ha::take()) {
@@ -97,6 +103,7 @@ void loop() {
   }
 #if WIFI_SETUP_UI
   ui_wifi::poll();
+  ui_settings::poll();
 #endif
   if (millis() - last_status > 1000) {
     last_status = millis();

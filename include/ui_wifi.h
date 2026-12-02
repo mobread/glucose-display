@@ -276,16 +276,10 @@ static void build() {
   lv_obj_add_flag(kb, LV_OBJ_FLAG_HIDDEN);
 }
 
-// WiFi button on the graph screen, next to Back
-static void add_graph_button() {
-  lv_obj_t *b = ui::make_btn(ui::scr_graph, LV_SYMBOL_WIFI, [](lv_event_t *) { open_screen(); }, nullptr, S(70));
-  lv_obj_align(b, LV_ALIGN_BOTTOM_LEFT, S(20) + S(140) + S(12), S(-14));
-}
-
+// opened from the Settings screen (ui_settings.h); Back returns there
 static void init() {
   net::init();
   build();
-  add_graph_button();
 }
 
 // call from loop(); cheap

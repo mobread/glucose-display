@@ -5,7 +5,7 @@ LVGL 9 firmware for a bedside/desk Dexcom glucose display fed by Home Assistant.
 | Board | PlatformIO env | Notes |
 |---|---|---|
 | Elecrow CrowPanel Advance 7.0" (ESP32-S3-WROOM-1-N16R8, 800x480 RGB, GT911) | `crowpanel-advance-7`, `dummy` | home LAN only |
-| Waveshare ESP32-P4-WIFI6-Touch-LCD-5 (ESP32-P4 rev3, 720x1280 MIPI-DSI HX8394, GT911, ESP32-C6 WiFi) | `waveshare-p4-5`, `waveshare-p4-5-dummy` | runs landscape 1280x720; on-device WiFi setup; optional WireGuard tunnel home — [details](#waveshare-esp32-p4-wifi6-touch-lcd-5) |
+| Waveshare ESP32-P4-WIFI6-Touch-LCD-5 (ESP32-P4 rev3, 720x1280 MIPI-DSI HX8394, GT911, ESP32-C6 WiFi) | `waveshare-p4-5`, `waveshare-p4-5-carelink`, `waveshare-p4-5-dummy` | runs landscape 1280x720; on-device WiFi setup; optional WireGuard tunnel home — [details](#waveshare-esp32-p4-wifi6-touch-lcd-5) |
 | LilyGo T-Display-S3 (ESP32-S3R8, 1.9" 170x320 ST7789, 8-bit parallel, no touch) | `tdisplay-s3`, `tdisplay-s3-dummy` | runs landscape 320x170 with its own compact layout; side buttons instead of touch; home LAN only — [details](#lilygo-t-display-s3) |
 | M5StickC Plus (ESP32-PICO-D4, 1.14" 135x240 ST7789, AXP192, no PSRAM) | `m5stickc-plus`, `m5stickc-plus-dummy` | landscape 240x135, big number + arrow only (no graph); optional WireGuard tunnel home — [details](#m5stickc-plus) |
 | M5Stack StickS3 (ESP32-S3-PICO-1-N8R8, 1.14" 135x240 ST7789P3, M5PM1) | `m5sticks3`, `m5sticks3-dummy` | same big-number screen as the StickC Plus; WiFi set up from a phone through a captive portal; optional WireGuard — [details](#m5stack-sticks3) |
@@ -120,16 +120,28 @@ Same UI scaled 1.5x (`S()` in `ui.h`, 360px main digits), plus features for runn
 - **WiFi** comes from the on-board ESP32-C6 via esp-hosted, through the normal Arduino `WiFi` API. **2.4 GHz only** (iPhone hotspots: turn on *Maximize Compatibility*).
 - LVGL uses the system heap (spills to PSRAM) instead of a fixed pool. Don't use LVGL style transforms (rotation) on large objects: each one renders through an ARGB8888 layer, and in LVGL 9.1 a failed layer allocation hangs the render loop — the trend arrows rotate their points in software for this reason.
 
+### Settings screen
+
+`include/ui_settings.h`: tap the main screen → graph → **⚙** next to `Back`.
+
+- **Brightness** for this panel only: slider (live while dragging, saved on release) and −/+ in 5 % steps, 3 % minimum. It's kept in NVS across reboots. The shared HA helper (`input_number.glucose_panel_brightness`) still works: when its value **changes**, that wins until the slider is moved again, so a night-dim automation still dims every panel, but a value set here isn't undone by the helper sitting at its old value or by a reboot.
+- **WiFi**: current network and IP, and **Change WiFi** opens the WiFi setup screen below.
+- **Connection**: VPN up/down with the tunnel IP, and whether Home Assistant is reachable.
+
 ### WiFi setup on the device
 
 `include/wifi_mgr.h` + `include/ui_wifi.h`.
 
 - If no network is configured, or the configured one can't be joined and the panel hasn't been online since boot, the **WiFi setup screen opens by itself** (~20 s).
-- Any time: tap the main screen → graph → **WiFi** button next to `Back`.
+- Any time: tap the main screen → graph → **⚙ Settings** (next to `Back`) → **Change WiFi**.
 - Pick from the scanned list (strongest first) or type a hidden network's name; on-screen keyboard; eye button shows the password.
 - **Saved networks**: up to 8 networks with passwords are kept in NVS, most recently used first. They're tagged `saved` in the list; tapping one pre-fills its password, so switching is just **Connect**. **Forget** removes the network in the name field.
 - Credentials are saved **only after they actually connect**, so a typo can't replace a working network. At boot the most recent saved network is joined; if the current network can't be reached, the strongest visible saved network is tried instead (unless you just picked that network yourself). `WIFI_SSID`/`WIFI_PASS` from `secrets.h` are just the fallback (leave them `""` to always start in setup). Reflashing keeps saved networks; `esptool erase-flash` clears them.
 - The built-in fonts are ASCII-only, so typographic quotes in SSIDs (iPhone hotspots use `’`) are shown as `'`; the exact name is still used to connect.
+
+### Second panel (`waveshare-p4-5-carelink`)
+
+The same firmware built with `-DP4_SECOND=1`, for a second P4 that shows the Medtronic CareLink entities (like the M5 sticks) and has its **own WireGuard peer**: two devices can't share one key. Both are set in the `#if defined(P4_SECOND)` blocks of `secrets.h`. With CareLink the graph starts from the current reading (no history backfill) and fills in over time.
 
 ### WireGuard tunnel home
 
